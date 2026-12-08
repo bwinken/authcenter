@@ -90,8 +90,8 @@
         <p>在「App 管理」頁面可以新增、修改和刪除已註冊的 AI 應用程式。</p>
         <ul>
             <li><strong>新增 App</strong>：填入 App ID、名稱、Redirect URI，系統會自動產生 <code>client_secret</code>（僅顯示一次，請立即複製）</li>
-            <li><strong>允許組織</strong>：指定哪些組織的員工可以存取此 App，留空表示不限制</li>
-            <li><strong>預設權限</strong>：當允許組織非空時，組織內的員工自動擁有此預設權限等級（無需逐一授權）。預設權限僅支援 Level 1（Read）和 Level 2（Read+Write），Level 3（Admin）必須逐人手動授權</li>
+            <li><strong>組織權限</strong>：每個 App 有 Read（Level 1）、Read + Write（Level 2）、Admin（Level 3）三個欄位，把組織代碼加到對應欄位，該組織的員工就自動擁有該權限（無需逐一授權）。一個組織只能放在一個欄位；三欄都留空表示不依組織自動授權，只有逐人授權的使用者可以存取</li>
+            <li><strong>Admin 欄位</strong>：只代表 App 內的 admin 權限（token 的 <code>admin</code> scope）。要讓某人成為 AuthCenter 後台的 App Admin，仍須在「權限管理」逐人授予 Level 3 或由 Super Admin 手動指派</li>
             <li><strong>Token 有效時間</strong>：設定使用者登入後取得的 JWT Token 有效小時數（1-720 小時，預設 12）</li>
             <li><strong>登入方式</strong>（僅 Super Admin，需先在 .env 設定 Keycloak）：「AuthCenter 密碼」為預設；「僅 Keycloak」會把使用者直接導向 Keycloak 且不接受 AuthCenter 密碼；「Keycloak 或 AuthCenter 密碼」兩者皆可。透過 Keycloak 登入的員工不需註冊 AuthCenter 帳號，但仍需要 App 權限</li>
             <li><strong>App URL</strong>：應用程式首頁網址（選填），設定後 Dashboard「前往」按鈕會直接連到此網址。透過 OAuth2 Proxy 保護的 App 必須設定此欄位，否則「前往」按鈕會因缺少 CSRF state 而無法正常運作</li>
@@ -168,7 +168,7 @@
         </h3>
         <p>你可以指派員工為特定 App 的管理員（App Admin），讓他們協助管理該 App 的使用者權限。</p>
         <ul>
-            <li><strong>App Admin 可以</strong>：管理其負責 App 的使用者權限（授權/撤銷）、編輯 App 設定（允許組織、預設權限、Token 有效時間）</li>
+            <li><strong>App Admin 可以</strong>：管理其負責 App 的使用者權限（授權/撤銷）、編輯 App 設定（各組織權限、Token 有效時間）</li>
             <li><strong>App Admin 不能</strong>：新增/刪除 App、指派其他 Admin、查看其他 App 的權限</li>
             <li><strong>Level 3 自動同步</strong>：授予使用者 Level 3 權限時，該使用者會自動成為該 App 的 App Admin；降級或撤銷時自動移除（手動指派的不受影響）</li>
             <li>被指派的員工必須已有 AuthCenter 帳號才能登入管理後台</li>

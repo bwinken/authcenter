@@ -8,6 +8,10 @@
 
 ### 新增
 
+- **各組織不同權限**：「App 管理」的「允許組織＋預設權限」改為 Read／Read + Write／Admin 三個欄位，分別填入組織代碼，
+  同一個 App 可以讓不同組織有不同權限（例如 IT 只能讀、RD 可讀寫）。`config/apps.yaml` 新增選填的 `org_levels`（`{組織代碼: 等級}`，
+  覆蓋 `default_level`）。既有設定不需修改：原本 Level 1 的允許組織顯示在 Read 欄位、Level 2 的顯示在 Read + Write 欄位。
+  組織的 Admin（Level 3）只給 token 的 `admin` scope，不會成為 AuthCenter 後台的 App Admin。
 - **Keycloak 登入（可選）**：設定 `KEYCLOAK_ISSUER`、`KEYCLOAK_CLIENT_ID`（與 `KEYCLOAK_CLIENT_SECRET`）後，可在 `config/apps.yaml`
   或 Admin 後台「App 管理」以 `auth_provider` 逐個 App 指定登入方式：`local`（預設，AuthCenter 密碼）、`keycloak`（僅 Keycloak）、`both`（兩者皆可）。
   AuthCenter 只把身分驗證交給 Keycloak，員工主檔比對、App 權限與 JWT 簽發不變，各 App 不需修改；`/auth/login` 與 `/oidc/authorize` 流程皆支援。

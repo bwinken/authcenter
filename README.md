@@ -460,7 +460,7 @@ Auth Center 有兩層管理員，各自的權限不同：
 |------|:-----------:|:---------:|
 | 查看 Dashboard | 全部 App 統計 | 僅自己管理的 App |
 | App 管理 — 新增/刪除 | ✓ | ✗ |
-| App 管理 — 編輯設定（允許組織、預設權限、Token 時間） | ✓ | ✓（僅自己的 App） |
+| App 管理 — 編輯設定（各組織權限、Token 時間） | ✓ | ✓（僅自己的 App） |
 | 使用者權限管理（所有 App） | ✓ | ✗ |
 | 使用者權限管理（自己的 App） | ✓ | ✓ |
 | 會員管理（重設密碼 / 刪除帳號） | ✓ | ✗ |
@@ -513,9 +513,13 @@ Dashboard 顯示系統總覽資訊：
 **編輯 App 存取規則：**
 
 1. 在 App 列表中找到目標 App
-2. 透過「允許組織」的下拉選單選取組織代碼（從 IT Master DB 自動載入可用組織），可選「全部組織」一次加入所有組織；已選的組織會以標籤顯示，點擊 × 可移除；留空表示不限組織
-3. 設定「預設權限」等級（僅支援 Level 1 和 Level 2，Level 3 必須逐人手動授權；需先設定允許組織才生效）
-4. 點擊「儲存」
+2. 在「組織權限」區塊有三個欄位：**Read**（Level 1）、**Read + Write**（Level 2）、**Admin**（Level 3）。用各欄位的下拉選單把組織代碼（從 IT Master DB 自動載入）加到對應欄位，該組織的員工就自動取得該權限；已選的組織以標籤顯示，點擊 × 可移除
+3. 一個組織只能在一個欄位：在另一個欄位選同一個組織會把它搬過去。「全部尚未指定的組織」會一次加入所有還沒放進任何欄位的組織
+4. 三欄都留空表示不依組織自動授權，只有在「權限管理」逐人授權的使用者可以存取
+5. 點擊「儲存」
+
+> Admin 欄位只給 App 內的 admin 權限（token 的 `admin` scope），**不會**讓該組織的人成為 AuthCenter 後台的 App Admin（仍須逐人授予 Level 3 或由 Super Admin 指派）。
+> 升級前就存在的設定會自動對應：原本「允許組織＋預設權限 Level 1」的組織顯示在 Read 欄位，Level 2 的顯示在 Read + Write 欄位，不需要重新設定。
 
 **刪除 App：**
 
@@ -650,7 +654,7 @@ App Admin 由 Super Admin 指定，用自己的員工帳密登入，只能管理
 
 Dashboard 只會顯示你負責管理的 App 資訊（不會看到其他 App）。
 
-> **Admin 管理**和**會員管理**不會出現在導覽列中，因為這些功能僅限 Super Admin。App Admin 可以在「App 管理」頁面編輯自己負責的 App 設定（允許組織、預設權限、Token 有效時間），但無法新增或刪除 App。
+> **Admin 管理**和**會員管理**不會出現在導覽列中，因為這些功能僅限 Super Admin。App Admin 可以在「App 管理」頁面編輯自己負責的 App 設定（各組織權限、Token 有效時間），但無法新增或刪除 App。
 
 #### Step 3：管理使用者權限
 
@@ -676,8 +680,7 @@ Dashboard 只會顯示你負責管理的 App 資訊（不會看到其他 App）�
 前往「**App 管理**」頁面：
 
 你可以編輯自己負責管理的 App 的以下設定：
-- **允許組織**：指定哪些組織的員工可以存取此 App
-- **預設權限**：組織內員工的預設權限等級（僅支援 Level 1 和 Level 2）
+- **組織權限**：Read／Read + Write／Admin 三個欄位，分別填入要自動取得該權限的組織代碼
 - **Token 有效時間**：JWT Token 的有效小時數
 
 > 你無法新增或刪除 App，這些操作僅限 Super Admin。
@@ -932,15 +935,19 @@ apps:
 ```yaml
   - app_id: "my_new_app"
     # ... client_secret, redirect_uri, name ...
-    allowed_orgs: ["IT", "RD"]   # 只允許 IT 和 RD 組織，[] = 不限
-    default_level: 1             # 組織內使用者預設權限等級（0 = 無預設）
+    allowed_orgs: ["IT", "RD", "HR"]   # 有組織權限的組織，[] = 不依組織自動授權
+    default_level: 1                   # allowed_orgs 內組織的權限等級（0 = 無預設）
+    org_levels:                        # 選填：個別組織的等級（覆蓋 default_level）
+      RD: 2                            #   RD → Read + Write
+      HR: 3                            #   HR → Admin
     token_expire_hours: 24       # JWT Token 有效時間（小時），預設 12
 ```
 
 | 欄位 | 說明 | 預設值 |
 |------|------|--------|
 | `allowed_orgs` | 允許的組織代碼清單，空陣列 `[]` = 不限組織 | `[]` |
-| `default_level` | 組織內使用者的預設權限等級（僅 1 或 2，Level 3 須逐人授權），需搭配 `allowed_orgs` 使用 | `0` |
+| `default_level` | `allowed_orgs` 內組織的預設權限等級（僅 1 或 2），需搭配 `allowed_orgs` 使用 | `0` |
+| `org_levels` | 選填，個別組織的權限等級 `{組織代碼: 1–3}`，覆蓋 `default_level`；只對列在 `allowed_orgs` 的組織生效 | 無 |
 | `token_expire_hours` | JWT Token 有效時間（小時），可在 Admin 管理介面調整 | `12` |
 | `auth_provider` | 登入方式：`local`（AuthCenter 密碼）／`keycloak`（僅 Keycloak）／`both`，見 [Step 4.6](#step-46接上-keycloak可選) | `local` |
 
@@ -948,7 +955,10 @@ apps:
 - 當 `allowed_orgs` 非空且 `default_level > 0` 時，該組織的使用者自動擁有預設權限等級（無需在 `user_app_permissions` 中手動設定）
 - 若使用者同時有個人權限（`user_app_permissions`），以**個人權限為準**（包括 level=0 表示明確拒絕）
 - 若使用者無個人權限記錄，則 fallback 到組織預設等級
-- `allowed_orgs` 為空時，`default_level` 不生效（避免全組織自動授權）
+- `allowed_orgs` 為空時，`default_level` 與 `org_levels` 都不生效（避免全組織自動授權）
+- `org_levels` 可讓不同組織有不同等級（例如 IT 只有 Read、RD 有 Read + Write、HR 有 Admin）；沒列在 `org_levels` 的組織沿用 `default_level`，所以舊的 `apps.yaml` 不必修改
+- Admin 後台「App 管理」的 Read／Read + Write／Admin 三個欄位就是在寫這三個欄位：`allowed_orgs` 為三欄聯集、`default_level` 為其中最低的等級（上限 2）、`org_levels` 記錄其餘組織
+- 組織等級 3 只給 token 的 `admin` scope；AuthCenter 後台的 App Admin 身分仍只來自個人 Level 3 或手動指派
 
 ### Step 4：取得 Auth Center 公鑰
 
@@ -1182,7 +1192,7 @@ async def admin_panel(user: dict = Depends(require_scopes(["read", "admin"]))):
      └─ 不符合 → 拒絕存取
   2. 查 user_app_permissions 表 → 有個人 level entry？
      ├─ 有 → 以個人 level 為準（含 level=0 明確拒絕）
-     └─ 無 → fallback 到組織預設 default_level
+     └─ 無 → fallback 到組織權限（org_levels[org_id]，沒列則用 default_level）
   3. effective_level > 0？
      ├─ 是 → 用 level 映射 scopes（見下方）
      └─ 否 → 拒絕存取（HTTP 403）
@@ -1986,7 +1996,7 @@ auth-center/
 | **Client 認證** | `client_secret_post`、`client_secret_basic`（bcrypt 雜湊儲存於 `apps.yaml`） |
 | **Token** | RS256 JWT（含 `kid`），每個 App 可自訂 `token_expire_hours`（預設 12 小時）；Admin Token 2 小時 |
 | **Scopes / Claims** | `openid`、`profile`、`email`；`sub`、`iss`、`aud`、`exp`、`iat`、`nonce`、`name`、`preferred_username`、`org_id`、`email`、`email_verified` |
-| **權限** | Per-User-Per-App Level 0–3 自動映射 scopes；`allowed_orgs` 組織限制；`default_level` 組織預設（僅 1、2）；個人權限覆寫組織限制 |
+| **權限** | Per-User-Per-App Level 0–3 自動映射 scopes；`allowed_orgs` 組織限制；`default_level` 組織預設（僅 1、2）、`org_levels` 各組織個別等級（1–3）；個人權限覆寫組織限制 |
 | **管理** | Super Admin / App Admin 兩層後台、App CRUD、權限與會員管理、存取紀錄、稽核紀錄 |
 | **使用者** | 登入、Dashboard、註冊（邀請連結或申請審核）、修改密碼、忘記密碼重設 |
 | **外部身分提供者** | Keycloak（OIDC，可選）：逐 App 以 `auth_provider` 指定 `local`／`keycloak`／`both` |
