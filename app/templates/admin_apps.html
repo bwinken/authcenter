@@ -38,12 +38,9 @@
     /* ── Org Tag Picker ── */
     .org-picker-wrapper {
         display: flex;
-        align-items: flex-start;
-        gap: 6px;
-    }
-    .org-picker-main {
-        flex: 1;
-        min-width: 0;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
     }
     .org-tag-picker {
         display: flex;
@@ -70,7 +67,6 @@
         align-items: center;
         gap: 4px;
         flex-shrink: 0;
-        padding-top: 4px;
     }
     .org-toggle-btn {
         background: #f3f4f6;
@@ -96,13 +92,17 @@
         border-radius: 3px;
         white-space: nowrap;
     }
+    /* 各等級的標籤顏色：Read 藍、Read+Write 綠、Admin 紫、未指定 灰 */
+    .org-tag-picker[data-level="2"] .org-tag { background: #dcfce7; color: #166534; }
+    .org-tag-picker[data-level="3"] .org-tag { background: #ede9fe; color: #5b21b6; }
+    .org-tag-picker[data-level="0"] .org-tag { background: #f3f4f6; color: #4b5563; }
     .org-tag-remove {
         background: none;
         border: none;
         padding: 0;
         margin: 0;
         cursor: pointer;
-        color: #1e40af;
+        color: inherit;
         font-size: 13px;
         line-height: 1;
         font-weight: 700;
@@ -125,17 +125,51 @@
         color: var(--text-muted);
         pointer-events: none;
     }
-    .org-level-warn {
+    /* ── 組織權限 Sub-Row（Read / Read+Write / Admin 三欄） ── */
+    .org-levels-row td {
+        padding: 0 16px 12px !important;
+        border-top: none !important;
+        width: 100% !important;
+    }
+    .org-levels {
+        padding: 10px 12px;
+        background: #f8fafc;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+    }
+    .org-levels-title {
+        display: flex;
+        align-items: center;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-muted);
+        margin-bottom: 8px;
+    }
+    .org-levels-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+    }
+    .org-level-field label {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        margin-bottom: 4px;
+    }
+    .org-level-field label small { font-weight: 400; color: var(--text-muted); }
+    .org-none-row {
         display: none;
+        margin-top: 10px;
+        padding: 6px 8px;
         font-size: 11px;
         color: #b45309;
         background: #fffbeb;
         border: 1px solid #fcd34d;
         border-radius: 4px;
-        padding: 4px 8px;
-        margin-top: 6px;
     }
-    .org-level-warn.visible { display: block; }
+    .org-none-row.visible { display: block; }
+    .org-none-row .org-tag-picker { margin-top: 4px; min-height: 0; max-height: none; border: none; background: none; padding: 0; }
+    .org-levels-hint { margin-top: 8px; font-size: 11px; color: var(--text-muted); }
     /* ── Redirect URI Sub-Row ── */
     .redirect-uri-row td {
         padding: 0 16px 14px !important;
@@ -216,25 +250,51 @@
     /* ── App Table Layout ── */
     .app-table { table-layout: fixed; }
     .app-table th:nth-child(1),
-    .app-table td:nth-child(1) { width: 14%; }    /* App ID */
+    .app-table td:nth-child(1) { width: 24%; }    /* App ID */
     .app-table th:nth-child(2),
-    .app-table td:nth-child(2) { width: 14%; }    /* Name */
+    .app-table td:nth-child(2) { width: 30%; }    /* Name */
     .app-table th:nth-child(3),
-    .app-table td:nth-child(3) { width: 30%; }    /* Allowed Orgs */
+    .app-table td:nth-child(3) { width: 22%; }    /* Token Hours */
     .app-table th:nth-child(4),
-    .app-table td:nth-child(4) { width: 14%; }    /* Default Level */
-    .app-table th:nth-child(5),
-    .app-table td:nth-child(5) { width: 14%; }    /* Token Hours */
-    .app-table th:nth-child(6),
-    .app-table td:nth-child(6) { width: 14%; }    /* Actions */
+    .app-table td:nth-child(4) { width: 24%; }    /* Actions */
     .app-table td { vertical-align: top; padding-top: 12px; }
     .redirect-uri-row td { width: 100% !important; }
     </style>
 {% endblock %}
 {% block content %}
+    {# 一個權限等級的組織選擇器：已選組織以標籤顯示，下拉選單新增（選到其他欄位已有的組織＝搬過來） #}
+    {% macro org_field(aid, level, title, desc, orgs, available_orgs) %}
+        <div class="org-level-field">
+            <label>{{ title }} <small>{{ desc }}</small></label>
+            <div class="org-picker-wrapper">
+                <div class="org-tag-picker" id="picker_{{ aid }}_{{ level }}" data-app="{{ aid }}" data-level="{{ level }}">
+                    {% for org in orgs %}
+                        <span class="org-tag" data-org="{{ org }}">{{ org }}
+                            <button type="button" class="org-tag-remove" title="移除 {{ org }}">&times;</button>
+                        </span>
+                    {% endfor %}
+                    <span class="org-empty-hint" {% if orgs %}style="display:none"{% endif %}>（無）</span>
+                </div>
+                <div class="org-picker-controls" id="controls_{{ aid }}_{{ level }}">
+                    <select class="org-add-select" data-app="{{ aid }}" data-level="{{ level }}">
+                        <option value="">+ 新增組織</option>
+                        {% if available_orgs %}
+                            <option value="__ALL__">全部尚未指定的組織</option>
+                        {% endif %}
+                        {% for org in available_orgs %}
+                            <option value="{{ org }}" {% if org in orgs %}disabled{% endif %}>{{ org }}</option>
+                        {% endfor %}
+                        {% if not available_orgs %}
+                            <option value="" disabled>（無法載入組織清單）</option>
+                        {% endif %}
+                    </select>
+                </div>
+            </div>
+        </div>
+    {% endmacro %}
     <div class="page-header">
         <h1>App 管理</h1>
-        <p>{% if is_super %}管理已註冊的應用程式設定{% else %}管理您負責的 App 設定（允許組織、預設權限、Token 有效時間）{% endif %}</p>
+        <p>{% if is_super %}管理已註冊的應用程式設定{% else %}管理您負責的 App 設定（各組織權限、Token 有效時間）{% endif %}</p>
     </div>
     {% if new_secret %}
         <div class="secret-box">
@@ -246,13 +306,12 @@
     <div class="admin-card">
         <h2>已註冊的 App（{{ apps | length }}）</h2>
         {% if apps %}
+            <p class="org-levels-hint" style="margin: 0 0 12px;">組織權限：把組織代碼加到 Read／Read + Write／Admin 欄位，該組織的員工就自動取得對應權限。三欄都留空＝不依組織自動授權，只有在「權限管理」逐人授權的使用者可以存取。Admin 欄位只給 App 內的 admin 權限（scope），不會讓人成為 AuthCenter 後台的 App Admin。</p>
             <table class="data-table app-table">
                 <thead>
                     <tr>
                         <th>App ID</th>
                         <th>名稱</th>
-                        <th>允許組織<span class="info-tip"><svg viewBox="0 0 20 20"><path d="M10 2a8 8 0 100 16 8 8 0 000-16zm.75 12.5h-1.5v-1.5h1.5v1.5zm0-3h-1.5V7h1.5v4.5z"/></svg><span class="tip-text">限制哪些組織的員工可以存取此 App。留空表示不限制。</span></span></th>
-                        <th>預設權限<span class="info-tip"><svg viewBox="0 0 20 20"><path d="M10 2a8 8 0 100 16 8 8 0 000-16zm.75 12.5h-1.5v-1.5h1.5v1.5zm0-3h-1.5V7h1.5v4.5z"/></svg><span class="tip-text">允許組織內使用者的預設權限等級，需先設定允許組織才生效。</span></span></th>
                         <th>Token 有效時間<span class="info-tip"><svg viewBox="0 0 20 20"><path d="M10 2a8 8 0 100 16 8 8 0 000-16zm.75 12.5h-1.5v-1.5h1.5v1.5zm0-3h-1.5V7h1.5v4.5z"/></svg><span class="tip-text">使用者登入後取得的 JWT Token 有效時間（1-720 小時）。</span></span></th>
                         <th style="min-width: 100px;">操作</th>
                     </tr>
@@ -266,11 +325,27 @@
                                     {{ csrf_input(request) }}
                                     <input type="hidden" name="app_id" value="{{ aid }}">
                                 </form>
-                                <input type="hidden"
-                                       form="form_{{ aid }}"
-                                       name="allowed_orgs"
-                                       id="hidden_orgs_{{ aid }}"
-                                       value="{{ info.get('allowed_orgs', []) | join(',') }}">
+                                {# 依權限等級把允許組織分組：org_levels 有列的用個別等級，其餘沿用 default_level（舊資料全部同一級） #}
+                                {% set org_lv = info.get('org_levels') %}
+                                {% if org_lv is not mapping %}{% set org_lv = {} %}{% endif %}
+                                {% set base_lv = [[info.get('default_level', 0) | int(0), 2] | min, 0] | max %}
+                                {% set g = namespace(none=[], read=[], write=[], admin=[]) %}
+                                {% for org in info.get('allowed_orgs') or [] %}
+                                    {% set lv = org_lv.get(org, base_lv) | int(0) %}
+                                    {% if lv >= 3 %}{% set g.admin = g.admin + [org] %}
+                                    {% elif lv == 2 %}{% set g.write = g.write + [org] %}
+                                    {% elif lv == 1 %}{% set g.read = g.read + [org] %}
+                                    {% else %}{% set g.none = g.none + [org] %}{% endif %}
+                                {% endfor %}
+                                <input type="hidden" form="form_{{ aid }}" name="orgs_read" id="hidden_orgs_{{ aid }}_1" value="{{ g.read | join(',') }}">
+                                <input type="hidden" form="form_{{ aid }}" name="orgs_write" id="hidden_orgs_{{ aid }}_2" value="{{ g.write | join(',') }}">
+                                <input type="hidden" form="form_{{ aid }}" name="orgs_admin" id="hidden_orgs_{{ aid }}_3" value="{{ g.admin | join(',') }}">
+                                <input type="hidden" form="form_{{ aid }}" name="orgs_none" id="hidden_orgs_{{ aid }}_0" value="{{ g.none | join(',') }}">
+                                {# 舊欄位照送（值由下方 script 同步）：部署途中仍在跑的舊版程式只認得這兩個欄位 #}
+                                <input type="hidden" form="form_{{ aid }}" name="allowed_orgs" id="hidden_allowed_{{ aid }}"
+                                       value="{{ (info.get('allowed_orgs') or []) | join(',') }}">
+                                <input type="hidden" form="form_{{ aid }}" name="default_level" id="hidden_default_{{ aid }}"
+                                       value="{{ base_lv }}">
                             </td>
                             <td>
                                 {% if is_super %}
@@ -281,53 +356,6 @@
                                 {% else %}
                                     {{ info.get('name', aid) }}
                                 {% endif %}
-                            </td>
-                            <td>
-                                <div class="org-picker-wrapper">
-                                    <div class="org-picker-main">
-                                        <div class="org-tag-picker" id="picker_{{ aid }}">
-                                            {% for org in info.get('allowed_orgs', []) %}
-                                                <span class="org-tag" data-org="{{ org }}">
-                                                    {{ org }}
-                                                    <button type="button"
-                                                            class="org-tag-remove"
-                                                            onclick="removeOrg('{{ aid }}', '{{ org }}')"
-                                                            title="移除 {{ org }}">&times;</button>
-                                                </span>
-                                            {% endfor %}
-                                            <span class="org-empty-hint"
-                                                  id="hint_{{ aid }}"
-                                                  {% if info.get('allowed_orgs') %}style="display:none"{% endif %}>全部（留空）</span>
-                                        </div>
-                                    </div>
-                                    <div class="org-picker-controls" id="controls_{{ aid }}">
-                                        <select class="org-add-select"
-                                                id="addsel_{{ aid }}"
-                                                onchange="addOrg('{{ aid }}', this)">
-                                            <option value="">+ 新增</option>
-                                            {% if available_orgs %}
-                                                <option value="__ALL__">全部組織</option>
-                                            {% endif %}
-                                            {% for org in available_orgs %}
-                                                <option value="{{ org }}"
-                                                        {% if org in info.get('allowed_orgs', []) %}disabled{% endif %}>{{ org }}</option>
-                                            {% endfor %}
-                                            {% if not available_orgs %}
-                                                <option value="" disabled>（無法載入組織清單）</option>
-                                            {% endif %}
-                                        </select>
-                                    </div>
-                                </div>
-                                <div class="org-level-warn" id="warn_{{ aid }}">⚠ 已設定允許組織但預設權限為「無」，組織內使用者將不會自動獲得存取權限，需逐人授權。</div>
-                            </td>
-                            <td>
-                                <select form="form_{{ aid }}" name="default_level"
-                                        class="inline-select" style="width: 120px"
-                                        title="組織內使用者的預設權限等級（需設定允許組織才生效）">
-                                    <option value="0" {% if info.get('default_level', 0) == 0 %}selected{% endif %}>無</option>
-                                    <option value="1" {% if info.get('default_level', 0) == 1 %}selected{% endif %}>Level 1 (Read)</option>
-                                    <option value="2" {% if info.get('default_level', 0) == 2 %}selected{% endif %}>Level 2 (R+W)</option>
-                                </select>
                             </td>
                             <td>
                                 <div style="display: flex; align-items: center; gap: 4px;">
@@ -358,9 +386,34 @@
                                 </div>
                             </td>
                         </tr>
+                        <tr class="org-levels-row">
+                            <td colspan="4">
+                                <div class="org-levels">
+                                    <div class="org-levels-title">
+                                        組織權限
+                                        <span class="info-tip"><svg viewBox="0 0 20 20"><path d="M10 2a8 8 0 100 16 8 8 0 000-16zm.75 12.5h-1.5v-1.5h1.5v1.5zm0-3h-1.5V7h1.5v4.5z"/></svg><span class="tip-text">把組織代碼填到對應的欄位，該組織的員工登入此 App 時自動取得該權限，不必逐人授權。一個組織只能在一個欄位；個人權限（權限管理頁）優先於組織權限。</span></span>
+                                    </div>
+                                    <div class="org-levels-grid">
+                                        {{ org_field(aid, 1, 'Read', 'Level 1', g.read, available_orgs) }}
+                                        {{ org_field(aid, 2, 'Read + Write', 'Level 2', g.write, available_orgs) }}
+                                        {{ org_field(aid, 3, 'Admin', 'Level 3（Read + Write + Admin）', g.admin, available_orgs) }}
+                                    </div>
+                                    <div class="org-none-row{% if g.none %} visible{% endif %}" id="none_row_{{ aid }}">
+                                        以下組織在舊設定的允許清單內，但沒有權限等級（等同需逐人授權）。請用上方選單把它們加到對應欄位，或按 × 移除：
+                                        <div class="org-tag-picker" id="picker_{{ aid }}_0" data-app="{{ aid }}" data-level="0">
+                                            {% for org in g.none %}
+                                                <span class="org-tag" data-org="{{ org }}">{{ org }}
+                                                    <button type="button" class="org-tag-remove" title="移除 {{ org }}">&times;</button>
+                                                </span>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
                         {% if is_super %}
                         <tr class="redirect-uri-row">
-                            <td colspan="6">
+                            <td colspan="4">
                                 <div class="redirect-uri-field">
                                     <span class="uri-icon"><svg viewBox="0 0 20 20"><path d="M12.586 4.586a2 2 0 112.828 2.828l-3 3a2 2 0 01-2.828 0 1 1 0 00-1.414 1.414 4 4 0 005.656 0l3-3a4 4 0 00-5.656-5.656l-1.5 1.5a1 1 0 101.414 1.414l1.5-1.5zm-5 5a2 2 0 012.828 0 1 1 0 001.414-1.414 4 4 0 00-5.656 0l-3 3a4 4 0 105.656 5.656l1.5-1.5a1 1 0 10-1.414-1.414l-1.5 1.5a2 2 0 11-2.828-2.828l3-3z"/></svg></span>
                                     <label for="redirect_{{ aid }}">Redirect URI</label>
@@ -458,133 +511,131 @@
     </div>
     {% endif %}
     <script>
-    function removeOrg(appId, org) {
-        var picker = document.getElementById('picker_' + appId);
-        var hidden = document.getElementById('hidden_orgs_' + appId);
-        var hint = document.getElementById('hint_' + appId);
-        var sel = document.getElementById('addsel_' + appId);
+    (function() {
+        var LEVELS = ['1', '2', '3', '0'];   // Read、Read+Write、Admin、未指定（舊資料）
 
-        var tag = picker.querySelector('[data-org="' + org + '"]');
-        if (tag) tag.remove();
+        function pickerOf(appId, level) { return document.getElementById('picker_' + appId + '_' + level); }
 
-        var current = hidden.value ? hidden.value.split(',').filter(Boolean) : [];
-        var updated = current.filter(function(o) { return o !== org; });
-        hidden.value = updated.join(',');
-
-        var opt = sel.querySelector('option[value="' + org + '"]');
-        if (opt) opt.disabled = false;
-
-        if (updated.length === 0) hint.style.display = '';
-        checkOrgLevelWarn(appId);
-        updateOrgToggle(appId);
-    }
-
-    function checkOrgLevelWarn(appId) {
-        var hidden = document.getElementById('hidden_orgs_' + appId);
-        var warn = document.getElementById('warn_' + appId);
-        if (!warn) return;
-        var levelSel = document.querySelector('select[form="form_' + appId + '"][name="default_level"]');
-        var hasOrgs = hidden.value && hidden.value.split(',').filter(Boolean).length > 0;
-        var levelZero = levelSel && levelSel.value === '0';
-        if (hasOrgs && levelZero) {
-            warn.classList.add('visible');
-        } else {
-            warn.classList.remove('visible');
-        }
-    }
-
-    function addOrg(appId, selectEl) {
-        var org = selectEl.value;
-        if (!org) return;
-
-        // 「全部組織」：把所有未加入的組織一次加進去
-        if (org === '__ALL__') {
-            var opts = selectEl.querySelectorAll('option');
-            for (var i = 0; i < opts.length; i++) {
-                var val = opts[i].value;
-                if (val && val !== '__ALL__' && !opts[i].disabled) {
-                    addSingleOrg(appId, val, selectEl);
-                }
-            }
-            selectEl.value = '';
-            return;
+        function orgsIn(appId, level) {
+            var picker = pickerOf(appId, level);
+            if (!picker) return [];
+            return Array.prototype.map.call(picker.querySelectorAll('.org-tag'), function(tag) {
+                return tag.getAttribute('data-org');
+            });
         }
 
-        addSingleOrg(appId, org, selectEl);
-        selectEl.value = '';
-    }
-
-    function addSingleOrg(appId, org, selectEl) {
-        var picker = document.getElementById('picker_' + appId);
-        var hidden = document.getElementById('hidden_orgs_' + appId);
-        var hint = document.getElementById('hint_' + appId);
-
-        var current = hidden.value ? hidden.value.split(',').filter(Boolean) : [];
-        if (current.indexOf(org) !== -1) return;
-
-        var tag = document.createElement('span');
-        tag.className = 'org-tag';
-        tag.setAttribute('data-org', org);
-        tag.innerHTML = org +
-            ' <button type="button" class="org-tag-remove"' +
-            ' onclick="removeOrg(\'' + appId + '\', \'' + org + '\')"' +
-            ' title="移除 ' + org + '">&times;</button>';
-        picker.appendChild(tag);
-
-        current.push(org);
-        hidden.value = current.join(',');
-
-        var opt = selectEl.querySelector('option[value="' + org + '"]');
-        if (opt) opt.disabled = true;
-
-        hint.style.display = 'none';
-        checkOrgLevelWarn(appId);
-        updateOrgToggle(appId);
-    }
-    function updateOrgToggle(appId) {
-        var picker = document.getElementById('picker_' + appId);
-        var controls = document.getElementById('controls_' + appId);
-        if (!picker || !controls) return;
-        // 移除舊的 toggle
-        var oldBtn = controls.querySelector('.org-toggle-btn');
-        if (oldBtn) oldBtn.remove();
-        // 如果 picker 內容溢出（超過 max-height），加上展開/收合按鈕
-        if (!picker.classList.contains('expanded') && picker.scrollHeight > picker.clientHeight + 4) {
-            var btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'org-toggle-btn';
-            var tags = picker.querySelectorAll('.org-tag');
-            btn.textContent = '展開 (' + tags.length + ')';
-            btn.onclick = function() { toggleOrgPicker(appId); };
-            controls.appendChild(btn);
-        } else if (picker.classList.contains('expanded')) {
-            var btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'org-toggle-btn';
-            btn.textContent = '收合';
-            btn.onclick = function() { toggleOrgPicker(appId); };
-            controls.appendChild(btn);
-        }
-    }
-    function toggleOrgPicker(appId) {
-        var picker = document.getElementById('picker_' + appId);
-        if (!picker) return;
-        picker.classList.toggle('expanded');
-        updateOrgToggle(appId);
-    }
-    // 頁面載入時檢查 & 監聽 default_level 變更
-    document.addEventListener('DOMContentLoaded', function() {
-        document.querySelectorAll('form[id^="form_"]').forEach(function(form) {
-            var appId = form.querySelector('input[name="app_id"]').value;
-            checkOrgLevelWarn(appId);
-            updateOrgToggle(appId);
-            var levelSel = document.querySelector('select[form="form_' + appId + '"][name="default_level"]');
-            if (levelSel) {
-                levelSel.addEventListener('change', function() {
-                    checkOrgLevelWarn(appId);
+        function removeTag(appId, org) {
+            LEVELS.forEach(function(level) {
+                var picker = pickerOf(appId, level);
+                if (!picker) return;
+                picker.querySelectorAll('.org-tag').forEach(function(tag) {
+                    if (tag.getAttribute('data-org') === org) tag.remove();
                 });
+            });
+        }
+
+        // 把組織放進指定等級的欄位；已在其他欄位就搬過來（一個組織只能有一個等級）
+        function placeOrg(appId, level, org) {
+            removeTag(appId, org);
+            var tag = document.createElement('span');
+            tag.className = 'org-tag';
+            tag.setAttribute('data-org', org);
+            tag.appendChild(document.createTextNode(org + ' '));
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'org-tag-remove';
+            btn.title = '移除 ' + org;
+            btn.textContent = '\u00d7';
+            tag.appendChild(btn);
+            pickerOf(appId, level).appendChild(tag);
+        }
+
+        // 依畫面上的標籤更新 hidden 欄位、下拉選單與提示
+        function syncOrgs(appId) {
+            var allowed = [];
+            var minLevel = null;
+            LEVELS.forEach(function(level) {
+                var orgs = orgsIn(appId, level);
+                var hidden = document.getElementById('hidden_orgs_' + appId + '_' + level);
+                if (hidden) hidden.value = orgs.join(',');
+                allowed = allowed.concat(orgs);
+                if (orgs.length && (minLevel === null || +level < minLevel)) minLevel = +level;
+
+                var picker = pickerOf(appId, level);
+                var hint = picker && picker.querySelector('.org-empty-hint');
+                if (hint) hint.style.display = orgs.length ? 'none' : '';
+                var sel = document.querySelector('.org-add-select[data-app="' + appId + '"][data-level="' + level + '"]');
+                if (sel) {
+                    sel.querySelectorAll('option').forEach(function(opt) {
+                        if (opt.value && opt.value !== '__ALL__') opt.disabled = orgs.indexOf(opt.value) !== -1;
+                    });
+                }
+                updateOrgToggle(appId, level);
+            });
+            // 舊欄位：allowed_orgs＝三欄聯集；default_level＝最低等級（上限 2）
+            document.getElementById('hidden_allowed_' + appId).value = allowed.join(',');
+            document.getElementById('hidden_default_' + appId).value = minLevel === null ? 0 : Math.min(minLevel, 2);
+            var noneRow = document.getElementById('none_row_' + appId);
+            if (noneRow) noneRow.classList.toggle('visible', orgsIn(appId, '0').length > 0);
+        }
+
+        function addOrg(selectEl) {
+            var appId = selectEl.getAttribute('data-app');
+            var level = selectEl.getAttribute('data-level');
+            var org = selectEl.value;
+            selectEl.value = '';
+            if (!org) return;
+            if (org === '__ALL__') {
+                // 只加入還沒放在任何欄位的組織，不動其他欄位已指定的
+                var assigned = [];
+                LEVELS.forEach(function(lv) { assigned = assigned.concat(orgsIn(appId, lv)); });
+                selectEl.querySelectorAll('option').forEach(function(opt) {
+                    if (opt.value && opt.value !== '__ALL__' && assigned.indexOf(opt.value) === -1) {
+                        placeOrg(appId, level, opt.value);
+                    }
+                });
+            } else {
+                placeOrg(appId, level, org);
             }
+            syncOrgs(appId);
+        }
+
+        function updateOrgToggle(appId, level) {
+            var picker = pickerOf(appId, level);
+            var controls = document.getElementById('controls_' + appId + '_' + level);
+            if (!picker || !controls) return;
+            var oldBtn = controls.querySelector('.org-toggle-btn');
+            if (oldBtn) oldBtn.remove();
+            var expanded = picker.classList.contains('expanded');
+            // 內容超過 max-height 時提供展開／收合
+            if (!expanded && picker.scrollHeight <= picker.clientHeight + 4) return;
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'org-toggle-btn';
+            btn.textContent = expanded ? '收合' : '展開 (' + picker.querySelectorAll('.org-tag').length + ')';
+            btn.onclick = function() {
+                picker.classList.toggle('expanded');
+                updateOrgToggle(appId, level);
+            };
+            controls.appendChild(btn);
+        }
+
+        document.addEventListener('click', function(e) {
+            var btn = e.target.closest ? e.target.closest('.org-tag-remove') : null;
+            if (!btn) return;
+            var picker = btn.closest('.org-tag-picker');
+            var appId = picker.getAttribute('data-app');
+            removeTag(appId, btn.parentNode.getAttribute('data-org'));
+            syncOrgs(appId);
         });
-    });
+        document.addEventListener('change', function(e) {
+            if (e.target.classList && e.target.classList.contains('org-add-select')) addOrg(e.target);
+        });
+        document.addEventListener('DOMContentLoaded', function() {
+            document.querySelectorAll('form[id^="form_"]').forEach(function(form) {
+                syncOrgs(form.querySelector('input[name="app_id"]').value);
+            });
+        });
+    })();
     </script>
 {% endblock %}

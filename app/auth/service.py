@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from loguru import logger
 
-from app.config import get_settings
+from app.config import get_app_org_levels, get_settings
 from app.models import UserAccount
 from app.schemas import StaffInfo
 
@@ -410,19 +410,20 @@ def _check_org_access(staff: StaffInfo, app_info: dict) -> tuple[bool, str]:
 
 
 def _get_org_default_level(staff: StaffInfo, app_info: dict) -> int:
-    """取得使用者因組織而獲得的預設權限等級。回傳 0 表示無預設權限。
+    """取得使用者因組織而獲得的權限等級。回傳 0 表示組織沒有給權限。
 
-    只在 allowed_orgs 非空且 default_level > 0 時生效。
+    只在 allowed_orgs 非空且使用者的組織在其中時生效：
+    org_levels 有列出該組織就用個別等級（0–3），否則沿用 default_level（上限 2）。
+    這裡的等級只決定 token 的 scopes；組織等級 3 不會讓人成為 AuthCenter 的 App Admin。
     """
     allowed_orgs = app_info.get("allowed_orgs") or []
-    default_level = app_info.get("default_level", 0) or 0
-    # 預設權限不允許 level 3（需逐人手動授予）
-    default_level = min(default_level, 2)
-    if not allowed_orgs or not default_level:
+    if not allowed_orgs or staff.org_id not in allowed_orgs:
         return 0
-    if staff.org_id in allowed_orgs:
-        return default_level
-    return 0
+    org_levels = get_app_org_levels(app_info)
+    if staff.org_id in org_levels:
+        return org_levels[staff.org_id]
+    # default_level 不允許 level 3（Admin 組織必須明列在 org_levels）
+    return max(0, min(app_info.get("default_level", 0) or 0, 2))
 
 
 async def get_user_app_level(

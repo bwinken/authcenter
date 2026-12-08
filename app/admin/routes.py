@@ -18,6 +18,7 @@ from app.config import (
     AUTH_PROVIDER_LOCAL,
     AUTH_PROVIDERS,
     get_app_auth_provider,
+    get_app_org_levels,
     get_settings,
     load_registered_apps,
     save_registered_apps,
@@ -503,6 +504,32 @@ async def apps_page(
     return templates.TemplateResponse("admin_apps.html", ctx)
 
 
+def _split_orgs(raw: str | None) -> list[str]:
+    """把逗號分隔的組織代碼字串拆成清單。"""
+    return [d.strip() for d in (raw or "").split(",") if d.strip()]
+
+
+def _build_org_access(orgs_by_level: list[tuple[int, list[str]]]) -> tuple[list[str], int, dict[str, int]]:
+    """把「各權限等級的組織清單」轉成 apps.yaml 的 (allowed_orgs, default_level, org_levels)。
+
+    default_level 取所有組織中最低的等級（上限 2），org_levels 只記錄等級與它不同的組織。
+    因此舊資料（所有允許組織同一等級）存回去格式不變；退版到不認得 org_levels 的版本時，
+    各組織只會降到最低等級，不會被提升。
+    同一組織出現在多個清單時以先傳入者為準（呼叫端由低到高傳入）。
+    """
+    levels: dict[str, int] = {}
+    for level, orgs in orgs_by_level:
+        for org in orgs:
+            levels.setdefault(org, level)
+    if not levels:
+        return [], 0, {}
+    default_level = min(min(levels.values()), 2)
+    # 排序：Read → Read+Write → Admin → 未指定（0）；同等級維持原順序
+    allowed = sorted(levels, key=lambda org: (levels[org] == 0, levels[org]))
+    org_levels = {org: levels[org] for org in allowed if levels[org] != default_level}
+    return allowed, default_level, org_levels
+
+
 @router.post("/apps/update", response_class=HTMLResponse)
 async def update_app(
     request: Request,
@@ -512,6 +539,10 @@ async def update_app(
     app_url: str = Form(default=""),
     allowed_orgs: str = Form(default=""),
     default_level: int = Form(default=0),
+    orgs_read: str | None = Form(default=None),
+    orgs_write: str | None = Form(default=None),
+    orgs_admin: str | None = Form(default=None),
+    orgs_none: str | None = Form(default=None),
     token_expire_hours: int = Form(default=12),
     auth_provider: str = Form(default=""),
     admin_token: str | None = Cookie(default=None),
@@ -520,7 +551,8 @@ async def update_app(
 ):
     """更新 App 的存取規則（Super Admin 或該 App 的 App Admin）。
 
-    可修改 allowed_orgs、default_level、token_expire_hours、app_url；
+    可修改各組織的權限（orgs_read / orgs_write / orgs_admin → allowed_orgs、default_level、org_levels）、
+    token_expire_hours、app_url；
     登入方式（auth_provider）僅 Super Admin 可修改。
     變更會寫回 config/apps.yaml 並記錄至 audit log。
     App Admin 僅能修改自己管理的 App，且不能刪除 App。
@@ -557,8 +589,21 @@ async def update_app(
             ctx = _base_ctx(request, admin, "apps", apps=apps, new_secret=None, available_orgs=available_orgs, error=provider_error)
             return templates.TemplateResponse("admin_apps.html", ctx)
 
-    # Parse allowed_orgs (comma-separated)
-    orgs = [d.strip() for d in allowed_orgs.split(",") if d.strip()] if allowed_orgs.strip() else []
+    old_org_levels = get_app_org_levels(apps[app_id])
+    if orgs_read is not None or orgs_write is not None or orgs_admin is not None:
+        # 三欄位表單：Read / Read+Write / Admin 各自的組織清單（orgs_none＝在允許清單內但沒有等級的舊資料）
+        orgs, default_level, new_org_levels = _build_org_access([
+            (0, _split_orgs(orgs_none)),
+            (1, _split_orgs(orgs_read)),
+            (2, _split_orgs(orgs_write)),
+            (3, _split_orgs(orgs_admin)),
+        ])
+    else:
+        # 舊版表單（部署前開著的頁面、外部腳本）：allowed_orgs + default_level，個別等級保留現有設定
+        orgs = _split_orgs(allowed_orgs)
+        # default_level 不允許 level 3
+        default_level = max(0, min(2, default_level))
+        new_org_levels = {org: old_org_levels[org] for org in orgs if org in old_org_levels}
 
     # Super Admin 可修改 App 名稱
     old_name = apps[app_id].get("name", app_id)
@@ -571,11 +616,16 @@ async def update_app(
     old_default_level = apps[app_id].get("default_level", 0)
     old_token_hours = apps[app_id].get("token_expire_hours", 12)
     token_expire_hours = max(1, min(720, token_expire_hours))
-    # 預設權限不允許 level 3（需逐人手動授予）
-    default_level = max(0, min(2, default_level))
     apps[app_id]["allowed_orgs"] = orgs
     apps[app_id]["default_level"] = default_level
     apps[app_id]["token_expire_hours"] = token_expire_hours
+    org_levels_changed = ""
+    if new_org_levels != old_org_levels:
+        org_levels_changed = f", org_levels: {old_org_levels}→{new_org_levels}"
+    if new_org_levels:
+        apps[app_id]["org_levels"] = new_org_levels
+    else:
+        apps[app_id].pop("org_levels", None)
 
     # Super Admin 可修改 redirect_uri 和 app_url
     old_redirect_uri = apps[app_id].get("redirect_uri", "")
@@ -608,7 +658,7 @@ async def update_app(
 
     await _log_action(
         sqlite_session, admin["sub"], "update_app", target=app_id,
-        details=f"allowed_orgs: {old_orgs}→{orgs}, default_level: {old_default_level}→{default_level}, token_expire_hours: {old_token_hours}→{token_expire_hours}{name_changed}{redirect_uri_changed}{app_url_changed}{provider_changed}",
+        details=f"allowed_orgs: {old_orgs}→{orgs}, default_level: {old_default_level}→{default_level}{org_levels_changed}, token_expire_hours: {old_token_hours}→{token_expire_hours}{name_changed}{redirect_uri_changed}{app_url_changed}{provider_changed}",
 
     )
 

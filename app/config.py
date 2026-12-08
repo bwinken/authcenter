@@ -123,6 +123,26 @@ def get_app_auth_provider(app_info: dict) -> str:
     return value
 
 
+def get_app_org_levels(app_info: dict) -> dict[str, int]:
+    """回傳 App 各組織的個別權限等級（org_id → level 0–3）。
+
+    選填欄位 org_levels：只列出等級與 default_level 不同的組織。
+    未設定（舊資料）或格式不對時回傳空 dict，即所有允許組織都沿用 default_level。
+    無法辨識的等級視為 0（fail closed）。
+    """
+    raw = app_info.get("org_levels")
+    if not isinstance(raw, dict):
+        return {}
+    levels: dict[str, int] = {}
+    for org, level in raw.items():
+        try:
+            parsed = int(level)
+        except (TypeError, ValueError):
+            parsed = 0
+        levels[str(org)] = max(0, min(3, parsed))
+    return levels
+
+
 _apps_cache: dict[str, dict] = {}
 _apps_mtime: float = 0.0
 
@@ -139,6 +159,10 @@ def load_registered_apps() -> dict[str, dict]:
         with open(apps_file, encoding="utf-8") as f:
             data = yaml.safe_load(f)
         _apps_cache = {app["app_id"]: app for app in data.get("apps", [])}
+        # 手動編輯 YAML 時 key / 等級可能不是預期型別，載入時整理成 {str: int}
+        for app in _apps_cache.values():
+            if "org_levels" in app:
+                app["org_levels"] = get_app_org_levels(app)
         _apps_mtime = mtime
     return _apps_cache
 
@@ -150,7 +174,7 @@ def save_registered_apps(apps_dict: dict[str, dict]) -> None:
     apps_list = []
     for app_id, info in apps_dict.items():
         entry = {"app_id": app_id}
-        for key in ("client_secret", "redirect_uri", "name", "allowed_orgs", "default_level", "token_expire_hours", "app_url", "auth_provider"):
+        for key in ("client_secret", "redirect_uri", "name", "allowed_orgs", "default_level", "org_levels", "token_expire_hours", "app_url", "auth_provider"):
             if key in info:
                 entry[key] = info[key]
         apps_list.append(entry)
